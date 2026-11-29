@@ -49,6 +49,10 @@
   
   <div style="padding: 10px;">
     <button id="exportChatBtn" style="background: transparent; border: 1px solid var(--border); color: var(--fg); padding: 8px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-bottom: 8px;">⬇️ Export Chat</button><br><button id="newChat" style="width: 100%;">+ New chat</button>
+<div style="display: flex; gap: 5px; margin-top: 5px;">
+  <button id="exportChatBtn" style="flex: 1; background: transparent; border: 1px solid var(--border); color: var(--fg); font-size: 11px; padding: 6px;">⬇️ Export</button>
+  <button id="clearCtxBtn" style="flex: 1; background: transparent; border: 1px solid var(--border); color: var(--fg); font-size: 11px; padding: 6px;">🧹 Clear Context</button>
+</div>
   </div>
   
   <div class="section">Chats</div>
@@ -116,7 +120,8 @@
   <form id="composer">
     <textarea id="input" placeholder="Message the assistant..." rows="1"></textarea>
     <button type="button" id="micBtn" style="background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 0 12px; height: 44px;" title="Voice Input">🎤</button>
-    <button type="submit" id="send">Send</button><button type="button" id="stopBtn" style="display: none; background: #ef4444;">Stop</button>
+    <button type="submit" id="send">Send</button>
+<button type="button" id="stopBtn" style="display: none; background: #ef4444; margin-left: 5px;">Stop</button><button type="button" id="stopBtn" style="display: none; background: #ef4444;">Stop</button>
   </form>
 </main>
 
