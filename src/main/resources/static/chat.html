@@ -101,7 +101,8 @@
 </aside>
 
 <main>
-  <div id="modelBadge" style="position: absolute; top: 10px; right: 20px; background: rgba(59,130,246,0.1); color: #60a5fa; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: bold; z-index: 5;">Gemini Flash ⚡</div>
+  <button id="shareChatBtn" style="position: absolute; top: 10px; right: 150px; background: transparent; border: 1px solid var(--border); color: var(--fg); padding: 4px 10px; border-radius: 20px; font-size: 11px; cursor: pointer; z-index: 5;">🔗 Share Chat</button>
+<div id="modelBadge" style="position: absolute; top: 10px; right: 20px; background: rgba(59,130,246,0.1); color: #60a5fa; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: bold; z-index: 5;">Gemini Flash ⚡</div>
   <div id="messages"><div class="welcome" style="color:var(--muted); text-align:center; margin-top:20vh;">New chat. Ask anything.</div></div>
   
   <div class="top-bar">
@@ -131,7 +132,11 @@
     <label>AI Persona</label>
     <input id="modalPersona" placeholder="e.g. You are a strict Java reviewer" />
     <label>Language</label>
-    <select id="modalLang">
+    <label style="display: flex; align-items: center; gap: 8px; margin-top: 15px; cursor: pointer;">
+  <input type="checkbox" id="useOllama" style="width: auto;">
+  Use Local Ollama (Llama 3)
+</label>
+<select id="modalLang">
       <option value="English">English</option>
       <option value="Hindi">Hindi</option>
       <option value="Spanish">Spanish</option>
