@@ -275,7 +275,7 @@
   async function loadDocuments() {
     try {
       const res = await api('/api/rag/documents'); const data = await res.json(); const docs = data.documents || [];
-      document.getElementById('documents').innerHTML = docs.length ? docs.map(d => `<div style="display:flex; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid var(--border); padding-bottom:4px;"><span style="font-size:12px; cursor:pointer; color:var(--blue);" onclick="openDocViewer('${d.id}', '${d.file || &quot;Untitled&quot;}')">📄 ${d.file || &quot;Untitled&quot;}</span><button class="del-doc" data-id="${d.id}" style="margin:0; padding:2px 6px; font-size:10px; background:#ef4444;">🗑️</button></div>`).join('') : '<div style="color:var(--muted); font-size:12px;">No docs.</div>';
+      document.getElementById('documents').innerHTML = docs.length ? docs.map(d => `<div style="display:flex; justify-content:space-between; margin-bottom:6px; border-bottom:1px solid var(--border); padding-bottom:4px;"><span style="font-size:12px; cursor:pointer; color:var(--blue);" onclick="openDocViewer('${d.id}', '${d.file || \"Untitled\"}')">📄 ${d.file || \"Untitled\"}</span><button class="del-doc" data-id="${d.id}" style="margin:0; padding:2px 6px; font-size:10px; background:#ef4444;">🗑️</button></div>`).join('') : '<div style="color:var(--muted); font-size:12px;">No docs.</div>';
       document.querySelectorAll('.del-doc').forEach(b => b.addEventListener('click', async (e) => { if(confirm('Delete?')) { await fetch('/api/rag/documents/' + e.target.dataset.id, { method: 'DELETE' }); loadDocuments(); } }));
     } catch(e) {}
   }
