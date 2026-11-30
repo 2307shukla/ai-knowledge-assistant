@@ -90,7 +90,11 @@ flowchart LR
 | **Memory** | User-authored facts injected into the system prompt, individually deletable |
 | **Private document library** | Upload, list, open, delete and re-index your own PDFs; nobody else can see them |
 | **Document Q&A (RAG)** | PDF → page-by-page text → chunks → embeddings → owner-filtered similarity search |
-| **Study tools** | Summary, flashcards and a multiple-choice quiz from any of your documents |
+| **Study tools** | Summary, flashcards, a multiple-choice quiz, key points and study notes from any of your documents |
+| **Research tools** | Compare two documents; a cited research report on a topic across your documents |
+| **Hybrid search** | Vector similarity plus exact keyword matches, merged and re-ranked; a confidence level (high/medium/low) on answers |
+| **Collections and filters** | Put documents in named collections; limit questions to chosen documents, a collection or a type (pdf/web) |
+| **Web page import** | Import a public web page by URL; private and internal addresses are refused |
 | **Weather** | Current weather and a 3-day forecast (Open-Meteo, signed-in users) |
 | **Citations** | Answers cite file and page, e.g. `[1] handbook.pdf, page 3`; chat shows source chips |
 | **Hallucination guard** | Token-overlap score between answer and retrieved context |
@@ -238,6 +242,14 @@ Interactive docs (only when `SWAGGER_ENABLED=true`): `/swagger-ui.html`
 | `GET` | `/api/rag/documents/{id}/summary` | Short summary and starter questions |
 | `POST` | `/api/rag/documents/{id}/flashcards` | Flashcards from one document |
 | `POST` | `/api/rag/documents/{id}/quiz` | Multiple-choice quiz from one document |
+| `POST` | `/api/rag/documents/{id}/keypoints` | Up to 8 key points from one document |
+| `POST` | `/api/rag/documents/{id}/notes` | Study notes (Markdown) from one document |
+| `POST` | `/api/rag/compare` | Compare exactly two of your documents (`{"documentIds":[a,b]}`) |
+| `POST` | `/api/rag/report` | Cited report on a topic (`{"topic", "documentIds", "collection"}`); says "not found" without calling the model when nothing matches |
+| `GET` | `/api/rag/search` | Semantic search: best passages and a confidence level, no model call (`q`, `documents`, `collection`, `type`) |
+| `POST` | `/api/rag/import-url` | Import a public web page (`{"url"}`) as a document of type `web` |
+| `PUT` | `/api/rag/documents/{id}/collection` | Put your document in a collection (`{"name"}`, empty name removes it) |
+| `GET` | `/api/rag/collections` | Your collections and the documents in each |
 | `GET` | `/api/weather?city=` | Weather as plain text |
 | `POST` | `/api/insights` | Structured JSON answer |
 | `POST` | `/api/tools/ask` | Function calling |
@@ -425,6 +437,10 @@ DELETE FROM vector_store WHERE metadata->>'owner' IS NULL;           -- then, if
 ## Working with several documents
 
 - **Limit a question to chosen documents:** tick one or more documents in the sidebar (none ticked = all). The API takes `documents=id1,id2` on `GET /api/rag/ask` and `documentIds` on the chat endpoints. Every id is checked against the caller; one id that is not theirs fails the whole request with 404, the same as a missing document.
+- **Collections and filters:** put a document in a collection with its Collection button (or `PUT /api/rag/documents/{id}/collection`), then pick the collection in the sidebar. `GET /api/rag/ask`, `GET /api/rag/search` and the chat endpoints also take `collection` and `type` (`pdf` or `web`). A filter that leaves no document answers 404 instead of quietly searching everything.
+- **Hybrid search and re-ranking:** each question runs a vector search (three times as many candidates as needed) and a keyword search over your passages (so exact words such as part numbers are found even when the vector match is weak). The two lists are merged and re-ranked by 0.6 × vector similarity + 0.4 × the share of the question's words found in the passage. This is a simple heuristic, not a separate re-ranking model, so it adds no model call. Answers, chat replies and search results carry a **confidence** level (high, medium, low) worked out from the same scores; an answer that strays from its sources is always marked low.
+- **Web page import:** paste a URL in the sidebar (or `POST /api/rag/import-url`). Only http/https on ports 80/443; the host is resolved first and refused if any address is private, loopback, link-local (including the cloud metadata address 169.254.169.254) or otherwise internal. Redirects are followed by hand, at most three, each checked again. Pages must be HTML or plain text, at most 2 MB (`app.web-import.max-bytes`), and are fetched with a 10-second timeout. Scripts, styles, menus and forms are dropped; the page title becomes the document name. Known limit: a domain that changes its DNS answer between the check and the fetch (DNS rebinding) could still reach an internal address, so a production deployment should also block outbound traffic to private ranges at the network level.
+- **Key points, notes, compare and report:** buttons under each document and below the list. A report uses the topic typed in the search box and the ticked documents (or all, or the chosen collection), and cites its sources like an answer.
 - **"Not found in your documents":** passages scoring below `APP_RAG_MIN_SCORE` (default `0.25`) are dropped. When nothing is left, the answer says so and **the model is not called**, so it cannot guess. Raise the value to be stricter, lower it if good questions get refused.
 - **Summary and starter questions:** after an upload, `GET /api/rag/documents/{id}/summary` returns a three-sentence summary and three questions (one model call, then cached until the document is deleted or the service restarts).
 - **Export:** `GET /api/conversations/{id}/export.md` downloads a chat as Markdown (CSV and PDF already existed). Only the chat's owner can export it.
