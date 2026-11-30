@@ -4,7 +4,9 @@ import com.abhijeet.ai_knowledge_assistant.domain.User;
 import com.abhijeet.ai_knowledge_assistant.repository.UserRepository;
 import com.abhijeet.ai_knowledge_assistant.service.ByokService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,6 +44,14 @@ public class KeyController {
                 .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
     }
 
+    /** The demo password is public, so a key saved there would belong to every visitor. */
+    private static void rejectSharedAccount(Authentication authentication) {
+        if ("demo".equalsIgnoreCase(authentication.getName())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "The shared demo account cannot hold an API key. Create your own account to add one.");
+        }
+    }
+
     @GetMapping
     public Map<String, Object> status(Authentication authentication) {
         User user = current(authentication);
@@ -56,6 +66,8 @@ public class KeyController {
     @PostMapping
     public ResponseEntity<Map<String, Object>> save(@RequestBody KeyRequest request,
                                                     Authentication authentication) {
+        rejectSharedAccount(authentication);
+
         String apiKey = request.apiKey() == null ? "" : request.apiKey().trim();
 
         if (!apiKey.matches("[A-Za-z0-9_\\-]{20,300}")) {
@@ -75,6 +87,7 @@ public class KeyController {
 
     @DeleteMapping
     public Map<String, Object> remove(Authentication authentication) {
+        rejectSharedAccount(authentication);
         User user = current(authentication);
         byok.clear(user);
         return Map.of("configured", false);

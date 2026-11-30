@@ -10,10 +10,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -27,6 +29,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int CAPACITY = 20;
     private static final Duration REFILL_PERIOD = Duration.ofMinutes(1);
     private static final int MAX_TRACKED_CLIENTS = 10_000;
+
+    private static final Set<String> LIMITED = Set.of("/api/guest/chat", "/api/rag/ask", "/api/rag/upload",
+            "/api/vision/analyze", "/api/tools/ask", "/api/insights", "/api/weather");
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
@@ -58,13 +63,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private boolean isLimited(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return path.equals("/api/guest/chat")
-                || path.equals("/api/rag/ask")
-                || path.equals("/api/rag/upload")
+        // Decoded, so an escaped character in the URL cannot step around the limit.
+        String path = new UrlPathHelper().getPathWithinApplication(request);
+        return LIMITED.contains(path)
                 || path.endsWith("/reindex")
-                || path.endsWith("/messages")
-                || path.endsWith("/messages/stream");
+                || path.endsWith("/summary")
+                || path.endsWith("/flashcards")
+                || path.endsWith("/quiz")
+                // Sending a message calls the model; reading the history does not.
+                || ("POST".equals(request.getMethod())
+                        && (path.endsWith("/messages") || path.endsWith("/messages/stream")));
     }
 
     private String clientKey(HttpServletRequest request) {
