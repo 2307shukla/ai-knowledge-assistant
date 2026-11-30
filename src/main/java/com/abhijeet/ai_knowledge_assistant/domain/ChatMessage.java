@@ -29,7 +29,22 @@ public class ChatMessage {
     public ChatMessage(Conversation conversation, String role, String content) {
         this.conversationId = conversation.getId();
         this.role = role;
-        this.content = content;
+        this.content = fit(content);
+    }
+
+    /** Size of the content column; a longer answer would otherwise fail to save. */
+    private static final int MAX_CONTENT = 8000;
+    private static final String SHORTENED = "\n\n(shortened)";
+
+    private static String fit(String text) {
+        if (text == null || text.length() <= MAX_CONTENT) {
+            return text;
+        }
+        int end = MAX_CONTENT - SHORTENED.length();
+        if (Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return text.substring(0, end) + SHORTENED;
     }
 
     public Long getId() {

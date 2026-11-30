@@ -90,6 +90,8 @@ flowchart LR
 | **Memory** | User-authored facts injected into the system prompt, individually deletable |
 | **Private document library** | Upload, list, open, delete and re-index your own PDFs; nobody else can see them |
 | **Document Q&A (RAG)** | PDF → page-by-page text → chunks → embeddings → owner-filtered similarity search |
+| **Study tools** | Summary, flashcards and a multiple-choice quiz from any of your documents |
+| **Weather** | Current weather and a 3-day forecast (Open-Meteo, signed-in users) |
 | **Citations** | Answers cite file and page, e.g. `[1] handbook.pdf, page 3`; chat shows source chips |
 | **Hallucination guard** | Token-overlap score between answer and retrieved context |
 | **Vector persistence** | Store saved to disk, reloaded on boot without re-embedding |
@@ -185,7 +187,7 @@ java -jar app.jar \
 
 | Method | Notes |
 |---|---|
-| Username + password | Seeded `demo` / `admin`, plus self-registration |
+| Username + password | Seeded `demo` (an admin only when `APP_ADMIN_PASSWORD` is set), plus self-registration |
 | **Continue with Google** | Appears automatically when OAuth credentials are configured |
 
 Enable Google sign-in with two environment variables:
@@ -205,7 +207,7 @@ Design notes worth knowing:
 
 - The registration is built **in code**, not mapped from properties, so a missing or malformed configuration hides the button instead of breaking startup.
 - The principal name is the **verified email**, which is also `User.username` — so signing in with Google on an existing password account keeps its conversations and memories.
-- `server.forward-headers-strategy=framework` is required behind Render's TLS-terminating proxy, otherwise the generated `redirect_uri` is `http://` and Google returns `redirect_uri_mismatch`.
+- `server.forward-headers-strategy=native` is required behind Render's TLS-terminating proxy, otherwise the generated `redirect_uri` is `http://` and Google returns `redirect_uri_mismatch`.
 
 ---
 
@@ -233,6 +235,10 @@ Interactive docs (only when `SWAGGER_ENABLED=true`): `/swagger-ui.html`
 | `DELETE` | `/api/rag/documents/{id}` | Delete your document and its embeddings |
 | `POST` | `/api/rag/documents/{id}/reindex` | Re-embed your document from its stored text |
 | `GET` | `/api/rag/ask` | Answer from your documents, with page citations and grounding score |
+| `GET` | `/api/rag/documents/{id}/summary` | Short summary and starter questions |
+| `POST` | `/api/rag/documents/{id}/flashcards` | Flashcards from one document |
+| `POST` | `/api/rag/documents/{id}/quiz` | Multiple-choice quiz from one document |
+| `GET` | `/api/weather?city=` | Weather as plain text |
 | `POST` | `/api/insights` | Structured JSON answer |
 | `POST` | `/api/tools/ask` | Function calling |
 | `POST` | `/api/guest/chat` | Anonymous trial (5 messages) |
@@ -290,6 +296,7 @@ Users can store their own provider key. Their requests are then made with that k
 Security decisions, and why:
 
 - **Encrypted at rest** with AES-GCM. GCM authenticates the ciphertext, so a tampered value fails to decrypt instead of producing garbage.
+- **Not on the demo account.** Its password is public, so it cannot save or remove a key.
 - **Write-only API.** There is no endpoint that returns the key — not even to its owner.
 - **Masked hint only.** The UI shows `****1234`.
 - **Never logged**, including in error paths.
@@ -398,13 +405,13 @@ To capture: open the live URL, press **Win + G** (Windows Game Bar) to record a 
 - CSRF: browser requests that change state must come from this site (`Origin` and `Sec-Fetch-Site` are checked, in addition to the `SameSite=Lax` cookie).
 - Secrets: CI runs gitleaks and fails on a committed key or token.
 - Concurrency: at most 2 PDFs are parsed at once (`DOCUMENTS_MAX_CONCURRENT_PARSES`); others wait briefly, then get a 503 with a retry message.
-- Input limits: question length, message length, upload size, pages, document count, rate limit (20 requests/minute per user or IP covers chat, ask, upload and re-index; sign-in and registration allow 10 per minute per IP).
+- Input limits: question length, message length, upload size, pages, document count, rate limit (20 requests/minute per user or IP covers chat, ask, upload, re-index, study tools, weather and the other model endpoints; sign-in and registration allow 10 per minute per IP).
 - File names are reduced to a display name (no paths, control or markup characters) and are never used as file paths.
 - Errors return a short message and a request id. Stack traces, exception names, SQL and provider responses stay in the server log.
 - Logs are JSON with the request id. They contain ids and counts only: no document text, prompts, API keys, e-mail addresses or usernames.
 - No secrets in the repository. Every secret is an environment variable (see `.env.example`). User API keys are AES-GCM encrypted.
 - The container runs as a non-root user.
-- Dependencies are scanned with Trivy in CI and the build fails on fixable HIGH or CRITICAL issues. Three Spring Framework issues that are fixed only in Spring Boot 4 are listed in `.trivyignore` with a reason and an expiry date (2027-01-31); the move to Spring Boot 4 is planned for Phase 2.
+- Dependencies are scanned with Trivy in CI and the build fails on fixable HIGH or CRITICAL issues.
 
 To delete legacy ownerless embeddings after checking the count (PostgreSQL):
 
@@ -442,7 +449,7 @@ use `DATABASE_URL` for anything you want to keep.
 
 | Limit | Value |
 |---|---|
-| Upload size / pages / documents per user | see the in-app meter (defaults 5 MB, 50 pages, 5 documents) |
+| Upload size / pages / documents per user | see the in-app meter (defaults 5 MB, 50 pages, 20 documents) |
 | Concurrent PDF parses | 2 (`DOCUMENTS_MAX_CONCURRENT_PARSES`) |
 | Chat, ask, upload, re-index | 20 requests per minute per user or IP |
 | Sign-in and registration | 10 per minute per IP |
