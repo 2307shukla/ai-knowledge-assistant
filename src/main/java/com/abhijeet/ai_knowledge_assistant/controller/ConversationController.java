@@ -1,6 +1,7 @@
 package com.abhijeet.ai_knowledge_assistant.controller;
 
 import com.abhijeet.ai_knowledge_assistant.exception.ErrorMessages;
+import com.abhijeet.ai_knowledge_assistant.rag.Ranking;
 import com.abhijeet.ai_knowledge_assistant.rag.SourceHit;
 
 import com.abhijeet.ai_knowledge_assistant.domain.ChatMessage;
@@ -142,7 +143,8 @@ public class ConversationController {
      * @param useDocuments answer from the user's own documents (with citations) when true
      * @param documentIds  optional: limit the answer to these documents (all of the user's, if empty)
      */
-    public record MessageRequest(String content, Boolean useDocuments, List<String> documentIds) {
+    public record MessageRequest(String content, Boolean useDocuments, List<String> documentIds,
+                                 String collection, String type) {
 
         boolean documents() {
             return Boolean.TRUE.equals(useDocuments);
@@ -162,7 +164,7 @@ public class ConversationController {
         }
 
         String text = validate(request);
-        Set<String> scope = chatService.scope(user, request.documentIds());
+        Set<String> scope = chatService.scope(user, request.documentIds(), request.collection(), request.type());
 
         messages.save(new ChatMessage(conversation, "user", text));
         List<SourceHit> found = chatService.sourcesFor(user, text, request.documents(), scope);
@@ -181,6 +183,9 @@ public class ConversationController {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("reply", answer);
         body.put("sources", RagController.sources(reply.sources()));
+        if (request.documents()) {
+            body.put("confidence", Ranking.confidence(text, found));
+        }
         body.put("title", conversation.getTitle());
         return ResponseEntity.ok(body);
     }
@@ -199,7 +204,7 @@ public class ConversationController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conversation not found"));
 
         String text = validate(request);
-        final Set<String> scope = chatService.scope(user, request.documentIds());
+        final Set<String> scope = chatService.scope(user, request.documentIds(), request.collection(), request.type());
 
         final Long conversationId = conversation.getId();
         persistence.append(conversationId, "user", text, text);
@@ -218,7 +223,8 @@ public class ConversationController {
                 if (useDocuments) {
                     // Sent before the answer so the client can show where it comes from.
                     emitter.send(SseEmitter.event().data(objectMapper.writeValueAsString(
-                            Map.of("sources", RagController.sources(sources)))));
+                            Map.of("sources", RagController.sources(sources),
+                                    "confidence", Ranking.confidence(text, sources)))));
                 }
                 ChatService.Reply reply;
                 if (useDocuments && sources.isEmpty()) {

@@ -4,6 +4,7 @@ import com.abhijeet.ai_knowledge_assistant.domain.DocumentChunk;
 import com.abhijeet.ai_knowledge_assistant.domain.KnowledgeDocument;
 import com.abhijeet.ai_knowledge_assistant.rag.TextChunker;
 import com.abhijeet.ai_knowledge_assistant.rag.UploadRejectedException;
+import com.abhijeet.ai_knowledge_assistant.repository.CollectionStore;
 import com.abhijeet.ai_knowledge_assistant.repository.KnowledgeDocumentRepository;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -48,6 +49,7 @@ public class DocumentService {
     static final int MAGIC_WINDOW = 1024;
 
     private final KnowledgeDocumentRepository documents;
+    private CollectionStore collections;
     private final JdbcAggregateTemplate aggregates;
     private final RagService rag;
     private final long maxBytes;
@@ -138,6 +140,71 @@ public class DocumentService {
     public List<KnowledgeDocument> list(String owner) {
         requireOwner(owner);
         return documents.findByOwnerInOrderByCreatedAtDesc(List.of(owner, KnowledgeDocument.PUBLIC));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCollections(CollectionStore collections) {
+        this.collections = collections;
+    }
+
+    private static final java.util.regex.Pattern COLLECTION_NAME =
+            java.util.regex.Pattern.compile("[\\p{L}\\p{N} ._-]{1,40}");
+
+    /**
+     * Puts one of the caller's own documents in a collection; a blank name takes it out. Another
+     * user's document or the public sample: false (the caller answers 404).
+     */
+    @Transactional
+    public boolean setCollection(String owner, String id, String name) {
+        String clean = name == null ? "" : name.strip();
+        if (!clean.isEmpty() && !COLLECTION_NAME.matcher(clean).matches()) {
+            throw new UploadRejectedException(HttpStatus.BAD_REQUEST,
+                    "A collection name has 1 to 40 letters, digits, spaces, dots, dashes or underscores.");
+        }
+        if (owned(owner, id).isEmpty()) {
+            return false;
+        }
+        collections.assign(owner, id, clean.isEmpty() ? null : clean);
+        return true;
+    }
+
+    public java.util.Map<String, List<String>> collections(String owner) {
+        requireOwner(owner);
+        return collections.byName(owner);
+    }
+
+    public java.util.Map<String, String> collectionOf(String owner) {
+        requireOwner(owner);
+        return collections.byDocument(owner);
+    }
+
+    /**
+     * Metadata filtering: the documents a question may use, from chosen ids, a collection name and a
+     * document type (pdf, txt or web). Nothing chosen: an empty set, meaning all readable documents.
+     * A filter that leaves no document answers 404 rather than silently searching everything.
+     */
+    public java.util.Set<String> resolveScope(String owner, java.util.Collection<String> ids,
+                                              String collection, String type) {
+        java.util.Set<String> chosen = requireReadable(owner, ids);
+        boolean byCollection = collection != null && !collection.isBlank();
+        boolean byType = type != null && !type.isBlank();
+        if (!byCollection && !byType) {
+            return chosen;
+        }
+        java.util.Set<String> inCollection = byCollection ? collections.documentIds(owner, collection.strip()) : null;
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (KnowledgeDocument d : list(owner)) {
+            if ((chosen.isEmpty() || chosen.contains(d.getId()))
+                    && (inCollection == null || inCollection.contains(d.getId()))
+                    && (!byType || d.getType().equalsIgnoreCase(type.strip()))) {
+                out.add(d.getId());
+            }
+        }
+        if (out.isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No documents match this filter.");
+        }
+        return out;
     }
 
     /** Most documents one question may be limited to. */

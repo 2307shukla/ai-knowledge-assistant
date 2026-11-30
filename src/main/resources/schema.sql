@@ -60,6 +60,14 @@ CREATE TABLE IF NOT EXISTS document_chunk (
     PRIMARY KEY (document_id, chunk_index)
 );
 
+-- Named collections (workspaces): each of a user's documents is in at most one.
+CREATE TABLE IF NOT EXISTS document_collection (
+    document_id VARCHAR(36) PRIMARY KEY REFERENCES knowledge_document (id) ON DELETE CASCADE,
+    owner       VARCHAR(60) NOT NULL,
+    name        VARCHAR(40) NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_collection_owner ON document_collection (owner);
 CREATE INDEX IF NOT EXISTS idx_knowledge_document_owner ON knowledge_document (owner);
 CREATE INDEX IF NOT EXISTS idx_conversation_user ON conversation (user_id);
 CREATE INDEX IF NOT EXISTS idx_chat_message_conversation ON chat_message (conversation_id);

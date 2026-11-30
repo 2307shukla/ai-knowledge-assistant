@@ -2,6 +2,7 @@ package com.abhijeet.ai_knowledge_assistant.service;
 
 import com.abhijeet.ai_knowledge_assistant.domain.DocumentChunk;
 import com.abhijeet.ai_knowledge_assistant.domain.KnowledgeDocument;
+import com.abhijeet.ai_knowledge_assistant.rag.Ranking;
 import com.abhijeet.ai_knowledge_assistant.rag.SourceHit;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -50,17 +51,21 @@ public class RagService {
     /** Passages retrieved per question. */
     public static final int TOP_K = 4;
 
+    private static final int CANDIDATES_PER_RESULT = 3;
+
     private final VectorStore vectorStore;
     private final SimpleVectorStore fileStore;
     private final Path storePath;
 
     private final double minScore;
+    private final KeywordSearch keywords;
 
-    public RagService(EmbeddingModel embeddingModel,
+    public RagService(EmbeddingModel embeddingModel, KeywordSearch keywords,
                       ObjectProvider<VectorStore> providedStore,
                       @Value("${app.vector-store.path:./data/vector-store.json}") String path,
                       @Value("${app.rag.min-score:0.25}") double minScore) {
         this.minScore = minScore;
+        this.keywords = keywords;
         VectorStore custom = providedStore.getIfAvailable();
         if (custom != null) {
             this.vectorStore = custom;
@@ -126,7 +131,8 @@ public class RagService {
         }
         SearchRequest request = SearchRequest.builder()
                 .query(question)
-                .topK(topK)
+                // Extra vector candidates, so re-ranking has a choice.
+                .topK(topK * CANDIDATES_PER_RESULT)
                 .filterExpression(ownerFilter(owner, documentIds))
                 .build();
         List<Document> results = vectorStore.similaritySearch(request);
@@ -141,7 +147,7 @@ public class RagService {
             }
             log.info("Retrieval scores [{}] with cutoff {}", scores, minScore);
         }
-        List<SourceHit> hits = new ArrayList<>();
+        List<Ranking.Candidate> candidates = new ArrayList<>();
         for (Document d : results) {
             Map<String, Object> m = d.getMetadata();
             // Defence in depth: never return a passage the filter should have excluded.
@@ -155,8 +161,19 @@ public class RagService {
             if (d.getScore() != null && d.getScore() < minScore) {
                 continue;
             }
-            hits.add(new SourceHit(hits.size() + 1, String.valueOf(m.get(DOCUMENT_ID)),
-                    String.valueOf(m.get(FILE)), integer(m.get(PAGE)), d.getText(), d.getScore()));
+            Integer position = integer(m.get(POSITION));
+            candidates.add(new Ranking.Candidate(String.valueOf(m.get(DOCUMENT_ID)), String.valueOf(m.get(FILE)),
+                    integer(m.get(PAGE)), position == null ? -1 : position, d.getText(), d.getScore()));
+        }
+        // Hybrid search: passages with the question's exact words, even when no vector match is close enough.
+        candidates.addAll(keywords.search(question, owner, documentIds));
+
+        List<SourceHit> hits = new ArrayList<>();
+        for (Ranking.Candidate c : Ranking.rerank(question, candidates)) {
+            if (hits.size() == topK) {
+                break;
+            }
+            hits.add(new SourceHit(hits.size() + 1, c.documentId(), c.file(), c.page(), c.text(), c.vectorScore()));
         }
         return hits;
     }

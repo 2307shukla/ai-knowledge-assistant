@@ -4,6 +4,7 @@ import com.abhijeet.ai_knowledge_assistant.domain.DocumentChunk;
 import com.abhijeet.ai_knowledge_assistant.domain.KnowledgeDocument;
 import com.abhijeet.ai_knowledge_assistant.domain.User;
 import com.abhijeet.ai_knowledge_assistant.rag.DocumentExcerpt;
+import com.abhijeet.ai_knowledge_assistant.rag.Ranking;
 import com.abhijeet.ai_knowledge_assistant.rag.RagPrompt;
 import com.abhijeet.ai_knowledge_assistant.rag.SourceHit;
 import com.abhijeet.ai_knowledge_assistant.repository.UserRepository;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -90,8 +93,13 @@ public class RagController {
     @Operation(summary = "List your documents and the public sample")
     @GetMapping("/documents")
     public Map<String, Object> list(Authentication auth) {
+        Map<String, String> collectionOf = documents.collectionOf(auth.getName());
         List<Map<String, Object>> rows = documents.list(auth.getName()).stream()
-                .map(d -> view(d, auth.getName()))
+                .map(d -> {
+                    Map<String, Object> row = view(d, auth.getName());
+                    row.put("collection", collectionOf.get(d.getId()));
+                    return row;
+                })
                 .toList();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("documents", rows);
@@ -130,13 +138,15 @@ public class RagController {
     @GetMapping("/ask")
     public ResponseEntity<Map<String, Object>> ask(@RequestParam String question,
                                                    @RequestParam(required = false) List<String> documents,
+                                                   @RequestParam(required = false) String collection,
+                                                   @RequestParam(required = false) String type,
                                                    Authentication auth) {
         String clean = InputSanitizer.clean(question, 500);
         if (clean.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question is empty.");
         }
 
-        Set<String> scope = this.documents.requireReadable(auth.getName(), documents);
+        Set<String> scope = this.documents.resolveScope(auth.getName(), documents, collection, type);
         List<SourceHit> hits = rag.search(clean, auth.getName(), RagService.TOP_K, scope);
         if (hits.isEmpty()) {
             Map<String, Object> none = new LinkedHashMap<>();
@@ -163,11 +173,53 @@ public class RagController {
         body.put("cited", RagPrompt.cited(answer, hits.size()));
         body.put("grounded", grounded);
         body.put("overlap", Math.round(overlap * 100) / 100.0);
+        Ranking.Confidence confidence = Ranking.confidence(clean, hits);
+        // An answer that strays from its sources is never reported as confident.
+        body.put("confidence", grounded ? confidence : new Ranking.Confidence("low", confidence.score()));
         if (!grounded) {
             body.put("warning", "The answer does not closely match the retrieved document text. "
                     + "Treat it as unverified.");
         }
         return ResponseEntity.ok(body);
+    }
+
+    @Operation(summary = "Semantic search: the passages that best match a query, with no model call")
+    @GetMapping("/search")
+    public Map<String, Object> search(@RequestParam String q,
+                                      @RequestParam(required = false) List<String> documents,
+                                      @RequestParam(required = false) String collection,
+                                      @RequestParam(required = false) String type,
+                                      Authentication auth) {
+        String clean = InputSanitizer.clean(q, 500);
+        if (clean.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search text is empty.");
+        }
+        Set<String> scope = this.documents.resolveScope(auth.getName(), documents, collection, type);
+        List<SourceHit> hits = rag.search(clean, auth.getName(), RagService.TOP_K * 2, scope);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("sources", sources(hits));
+        body.put("confidence", Ranking.confidence(clean, hits));
+        return body;
+    }
+
+    public record CollectionRequest(String name) {
+    }
+
+    @Operation(summary = "Put one of your documents in a collection (blank name: take it out)")
+    @PutMapping("/documents/{id}/collection")
+    public ResponseEntity<Map<String, Object>> setCollection(@PathVariable String id,
+                                                             @RequestBody CollectionRequest request,
+                                                             Authentication auth) {
+        boolean done = documents.setCollection(auth.getName(), id, request.name());
+        return done ? ResponseEntity.ok(Map.of("id", id)) : ResponseEntity.notFound().build();
+    }
+
+    @Operation(summary = "Your collections and the documents in each")
+    @GetMapping("/collections")
+    public Map<String, Object> collections(Authentication auth) {
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        documents.collections(auth.getName()).forEach((name, ids) -> rows.add(Map.of("name", name, "documentIds", ids)));
+        return Map.of("collections", rows);
     }
 
     @Operation(summary = "The text of one page of one of your documents (for the source panel). Another user's id answers 404.")

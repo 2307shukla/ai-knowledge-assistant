@@ -65,6 +65,12 @@ public class ChatService {
         return documents.requireReadable(user.getUsername(), documentIds);
     }
 
+    /** Like {@link #scope(User, java.util.Collection)}, also filtered by collection and document type. */
+    public java.util.Set<String> scope(User user, java.util.Collection<String> documentIds,
+                                       String collection, String type) {
+        return documents.resolveScope(user.getUsername(), documentIds, collection, type);
+    }
+
     /** A reply and the passages it was grounded on (empty when documents were not used). */
     public record Reply(String text, List<SourceHit> sources) {
 
