@@ -12,6 +12,7 @@ import com.abhijeet.ai_knowledge_assistant.service.ByokService;
 import com.abhijeet.ai_knowledge_assistant.service.ChatService;
 import com.abhijeet.ai_knowledge_assistant.service.DocumentService;
 import com.abhijeet.ai_knowledge_assistant.service.RagService;
+import com.abhijeet.ai_knowledge_assistant.service.WebPageFetcher;
 import com.abhijeet.ai_knowledge_assistant.util.GroundingCheck;
 import com.abhijeet.ai_knowledge_assistant.util.InputSanitizer;
 import io.swagger.v3.oas.annotations.Operation;
@@ -69,9 +70,11 @@ public class RagController {
     private final ChatModel chatModel;
     private final ByokService byok;
     private final UserRepository users;
+    private final WebPageFetcher web;
 
     public RagController(DocumentService documents, RagService rag, ChatModel chatModel,
-                         ByokService byok, UserRepository users) {
+                         ByokService byok, UserRepository users, WebPageFetcher web) {
+        this.web = web;
         this.documents = documents;
         this.rag = rag;
         this.chatModel = chatModel;
@@ -84,6 +87,21 @@ public class RagController {
     public ResponseEntity<Map<String, Object>> upload(@RequestParam("file") MultipartFile file,
                                                       Authentication auth) throws IOException {
         KnowledgeDocument saved = documents.upload(auth.getName(), file.getOriginalFilename(), file.getBytes());
+        Map<String, Object> body = view(saved, auth.getName());
+        String preview = saved.getChunks().isEmpty() ? "" : saved.getChunks().get(0).getText();
+        body.put("preview", preview.length() > 300 ? preview.substring(0, 300) + "..." : preview);
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    public record ImportRequest(String url) {
+    }
+
+    @Operation(summary = "Import a public web page into your library (HTML or plain text, private addresses refused)")
+    @PostMapping("/import-url")
+    public ResponseEntity<Map<String, Object>> importUrl(@RequestBody ImportRequest request, Authentication auth) {
+        documents.requireRoom(auth.getName());
+        WebPageFetcher.Page page = web.fetch(request.url());
+        KnowledgeDocument saved = documents.importPage(auth.getName(), page.title(), page.text(), page.sizeBytes());
         Map<String, Object> body = view(saved, auth.getName());
         String preview = saved.getChunks().isEmpty() ? "" : saved.getChunks().get(0).getText();
         body.put("preview", preview.length() > 300 ? preview.substring(0, 300) + "..." : preview);

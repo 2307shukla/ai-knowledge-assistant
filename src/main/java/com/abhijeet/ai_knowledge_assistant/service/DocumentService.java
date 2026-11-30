@@ -124,6 +124,42 @@ public class DocumentService {
         return saved;
     }
 
+    /**
+     * Indexes the text of an imported web page for this owner (type "web"), with the same
+     * per-user and size limits as uploads.
+     */
+    @Transactional
+    public KnowledgeDocument importPage(String owner, String title, String text, long sizeBytes) {
+        requireOwner(owner);
+        if (KnowledgeDocument.PUBLIC.equals(owner)) {
+            throw new UploadRejectedException(HttpStatus.FORBIDDEN, "This account cannot add documents.");
+        }
+        requireRoom(owner);
+        List<TextChunker.Chunk> chunks = TextChunker.chunk(List.of(new TextChunker.Page(null, text)));
+        if (chunks.isEmpty()) {
+            throw new UploadRejectedException(HttpStatus.UNPROCESSABLE_ENTITY, "No readable text was found on this page.");
+        }
+        if (chunks.size() > maxChunks) {
+            throw new UploadRejectedException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "The page has too much text (" + chunks.size() + " passages, limit " + maxChunks + ").");
+        }
+        KnowledgeDocument document = new KnowledgeDocument(owner, cleanName(title), "web", sizeBytes, null);
+        chunks.forEach(c -> document.addChunk(new DocumentChunk(c.position(), c.page(), c.text())));
+        embed(document);
+        KnowledgeDocument saved = aggregates.insert(document);
+        log.info("Web page indexed: id={} chunks={}", saved.getId(), saved.getChunkCount());
+        return saved;
+    }
+
+    /** Refuses a new document when the owner is at the limit (checked before fetching a page, too). */
+    public void requireRoom(String owner) {
+        requireOwner(owner);
+        if (documents.countByOwner(owner) >= maxDocuments) {
+            throw new UploadRejectedException(HttpStatus.CONFLICT,
+                    "You already have " + maxDocuments + " documents, the limit. Delete one to add another.");
+        }
+    }
+
     /** Indexes text as a public document with a fixed id (the bundled sample). */
     @Transactional
     public KnowledgeDocument addPublic(String id, String filename, String text) {
@@ -283,7 +319,7 @@ public class DocumentService {
                 .filter(Objects::nonNull).max(Integer::compare).orElse(null);
         String file = cleanName(stored.file());
         KnowledgeDocument document = new KnowledgeDocument(stored.id(), stored.owner(), file,
-                pages == null ? "txt" : "pdf", 0, pages);
+                pages != null ? "pdf" : KnowledgeDocument.PUBLIC.equals(stored.owner()) ? "txt" : "web", 0, pages);
         stored.chunks().stream()
                 .sorted(Comparator.comparingInt(RagService.StoredChunk::position))
                 .forEach(c -> {

@@ -31,7 +31,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final int MAX_TRACKED_CLIENTS = 10_000;
 
     private static final Set<String> LIMITED = Set.of("/api/guest/chat", "/api/rag/ask", "/api/rag/upload",
-            "/api/vision/analyze", "/api/tools/ask", "/api/insights", "/api/weather", "/api/rag/search", "/api/rag/compare", "/api/rag/report");
+            "/api/vision/analyze", "/api/tools/ask", "/api/insights", "/api/weather", "/api/rag/search", "/api/rag/compare", "/api/rag/report",
+            "/api/rag/import-url");
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 

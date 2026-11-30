@@ -178,7 +178,8 @@
   .meta { font-size: 11px; color: #5f6b7d; margin-top: 8px; }
 
   /* ---------- study tools and weather ---------- */
-  .study { display: flex; gap: 6px; padding: 0 10px 6px 32px; }
+  .study { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 6px 32px; }
+  .study + .weather { padding-left: 32px; margin-bottom: 6px; }
   .study button, .weather button, .quiz button {
     background: none; border: 1px solid var(--line); color: var(--muted);
     border-radius: 7px; padding: 3px 9px; font-size: 11.5px; cursor: pointer;
@@ -196,6 +197,21 @@
     flex: 1; min-width: 0; background: #0b0d12; border: 1px solid #2a3140; color: #e6e8ee;
     border-radius: 7px; padding: 6px 9px; font-size: 12px; outline: none;
   }
+  .doctools { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  .doctools button, .doctools select {
+    background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 7px; padding: 3px 9px; font-size: 11.5px; cursor: pointer;
+  }
+  .doctools select { background: #0b0d12; flex: 1; min-width: 0; }
+  .doctools button:hover { border-color: var(--accent); }
+  .doctools + .weather, .weather + .weather { margin-bottom: 8px; }
+  .coll { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+  .confidence { display: inline-block; margin-top: 8px; font-size: 11px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); }
+  .confidence.high { border-color: #22c55e; color: #22c55e; }
+  .confidence.medium { border-color: #eab308; color: #eab308; }
+  .confidence.low { border-color: #ef4444; color: #ef4444; }
+  .hits { margin-top: 8px; font-size: 12.5px; }
+  .hits div { margin-bottom: 6px; color: var(--muted); }
   #weatherResult { padding: 6px 14px; font-size: 12px; color: var(--muted); white-space: pre-wrap; }
 
   /* ---------- BYOK ---------- */
@@ -266,8 +282,25 @@
 
   <div class="section">Documents</div>
   <div class="privacy">&#128274; Your documents are private: only you can search or read them.</div>
+  <form class="weather" id="importForm">
+    <input id="importUrl" type="url" placeholder="https://… import a web page" maxlength="2000" aria-label="Web page address">
+    <button type="submit">Import</button>
+  </form>
+  <form class="weather" id="searchForm">
+    <input id="searchInput" placeholder="Search your documents" maxlength="500" aria-label="Search your documents">
+    <button type="submit">Search</button>
+  </form>
+  <div class="doctools">
+    <select id="collectionPick" aria-label="Limit questions to a collection" title="Limit questions to a collection">
+      <option value="">All collections</option>
+    </select>
+  </div>
   <div id="documents"><div class="empty">Loading…</div></div>
   <div class="scopehint" id="scopeHint"></div>
+  <div class="doctools">
+    <button type="button" id="compareBtn" title="Compare the two ticked documents">Compare 2 ticked</button>
+    <button type="button" id="reportBtn" title="A cited report on the topic in the search box, from the ticked documents (or all)">Research report</button>
+  </div>
 
   <div class="section">Memory</div>
   <div id="memories"></div>
@@ -458,9 +491,22 @@
 
     box.appendChild(row);
     box.scrollTop = box.scrollHeight;
+    return bubble;
   }
 
   let lastSources = [];
+  let lastConfidence = null;
+
+  /** How well the sources match the question: high, medium or low (worked out from the search scores). */
+  function renderConfidence(bubble, c) {
+    if (!c || !c.level || c.level === 'none') return;
+    const badge = document.createElement('span');
+    badge.className = 'confidence ' + (['high', 'medium', 'low'].includes(c.level) ? c.level : '');
+    badge.textContent = 'Confidence: ' + c.level;
+    badge.title = 'How closely the found passages match the question';
+    bubble.appendChild(document.createElement('br'));
+    bubble.appendChild(badge);
+  }
 
   // Source chips under an answer: file and page, with the passage as a tooltip.
   /** Opens the cited page next to the chat, with the cited passage highlighted. */
@@ -521,7 +567,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content: text, useDocuments: document.getElementById('useDocs').checked,
-                             documentIds: Array.from(scopeIds) })
+                             documentIds: Array.from(scopeIds),
+                             collection: document.getElementById('collectionPick').value || null })
     });
 
     if (res.status === 401) { location.href = '/login.html'; throw new Error('Not signed in'); }
@@ -559,6 +606,7 @@
           onPartial(full);
         } else if (parsed && Array.isArray(parsed.sources)) {
           lastSources = parsed.sources;
+          lastConfidence = parsed.confidence || null;
         } else if (parsed && parsed.error) {
           throw new Error(parsed.error);
         }
@@ -644,6 +692,7 @@
     const started = performance.now();
     let full = '';
     lastSources = [];
+    lastConfidence = null;
 
     try {
       full = await streamReply(currentId, text, partial => {
@@ -653,6 +702,7 @@
       });
       renderAssistant(bubble, full, (performance.now() - started) / 1000);
       renderSources(bubble, lastSources);
+      if (lastSources.length) renderConfidence(bubble, lastConfidence);
       await refreshConversations();
     } catch (e) {
       renderAssistant(bubble, full || ('Error: ' + e.message), null);
@@ -897,11 +947,137 @@
     showStudy(wrap);
   }
 
+  function renderPoints(points) {
+    const wrap = element('div', null, 'cards');
+    wrap.appendChild(element('p', 'Key points:'));
+    const list = element('ul');
+    points.forEach(p => list.appendChild(element('li', p)));
+    wrap.appendChild(list);
+    showStudy(wrap);
+  }
+
+  /** A small name box under the document; an empty name takes it out of its collection. */
+  function showCollectionEditor(button) {
+    const row = button.closest('.study');
+    if (row.nextElementSibling && row.nextElementSibling.dataset.editor) return;
+    const form = element('form', null, 'weather');
+    form.dataset.editor = '1';
+    const input = element('input');
+    input.value = button.dataset.current || '';
+    input.placeholder = 'Collection name (empty = none)';
+    input.maxLength = 40;
+    input.setAttribute('aria-label', 'Collection name');
+    const save = element('button', 'Save');
+    save.type = 'submit';
+    form.append(input, save);
+    row.after(form);
+    input.focus();
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      try {
+        await api('/api/rag/documents/' + encodeURIComponent(button.dataset.id) + '/collection', {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: input.value.trim() })
+        });
+        await loadDocuments();
+      } catch (e) { toast(e.message); }
+    });
+  }
+
+  async function loadCollections() {
+    const pick = document.getElementById('collectionPick');
+    try {
+      const data = await api('/api/rag/collections');
+      const chosen = pick.value;
+      pick.replaceChildren(new Option('All collections', ''));
+      (data.collections || []).forEach(c => pick.appendChild(new Option(c.name + ' (' + c.documentIds.length + ')', c.name)));
+      pick.value = (data.collections || []).some(c => c.name === chosen) ? chosen : '';
+    } catch (e) { /* the picker just stays at "All collections" */ }
+  }
+
+  document.getElementById('collectionPick').addEventListener('change', ev => {
+    if (ev.target.value) document.getElementById('useDocs').checked = true;
+    updateScopeHint();
+  });
+
+  function jsonPost(path, body) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+
+  document.getElementById('compareBtn').addEventListener('click', async ev => {
+    const ids = Array.from(scopeIds);
+    if (ids.length !== 2) { toast('Tick exactly two documents to compare.'); return; }
+    ev.target.disabled = true;
+    closeMenu();
+    try {
+      const data = await jsonPost('/api/rag/compare', { documentIds: ids });
+      appendMessage('assistant', data.comparison);
+    } catch (e) { toast(e.message); } finally { ev.target.disabled = false; }
+  });
+
+  document.getElementById('reportBtn').addEventListener('click', async ev => {
+    const topic = document.getElementById('searchInput').value;
+    if (!topic.trim()) { toast('Type the report topic in the search box first.'); return; }
+    ev.target.disabled = true;
+    closeMenu();
+    appendMessage('user', 'Research report: ' + topic.trim());
+    try {
+      const data = await jsonPost('/api/rag/report', { topic: topic.trim(), documentIds: Array.from(scopeIds),
+        collection: document.getElementById('collectionPick').value || null });
+      if (!data.found) { appendMessage('assistant', data.message); return; }
+      renderSources(appendMessage('assistant', data.report), data.sources);
+    } catch (e) { toast(e.message); } finally { ev.target.disabled = false; }
+  });
+
+  document.getElementById('searchForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const q = document.getElementById('searchInput').value.trim();
+    if (!q) return;
+    closeMenu();
+    const params = new URLSearchParams({ q });
+    scopeIds.forEach(id => params.append('documents', id));
+    const collection = document.getElementById('collectionPick').value;
+    if (collection) params.set('collection', collection);
+    try {
+      const data = await api('/api/rag/search?' + params);
+      const bubble = appendMessage('assistant', data.sources.length ? 'Passages matching your search:' : 'No matching passages.');
+      const hits = element('div', null, 'hits');
+      data.sources.forEach(s => hits.appendChild(element('div', '[' + s.index + '] ' + (s.snippet || ''))));
+      bubble.appendChild(hits);
+      renderSources(bubble, data.sources);
+      if (data.sources.length) renderConfidence(bubble, data.confidence);
+    } catch (e) { toast(e.message); }
+  });
+
+  document.getElementById('importForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const input = document.getElementById('importUrl');
+    const url = input.value.trim();
+    if (!url) return;
+    const button = ev.target.querySelector('button');
+    button.disabled = true;
+    closeMenu();
+    appendMessage('assistant', 'Importing the web page… (fetching, then indexing)');
+    try {
+      const data = await jsonPost('/api/rag/import-url', { url });
+      appendMessage('assistant', 'Added **' + data.file + '** (' + data.chunks + ' passages) to your private library.');
+      input.value = '';
+      document.getElementById('useDocs').checked = true;
+      await loadDocuments();
+    } catch (e) {
+      toast(e.message);
+      appendMessage('assistant', 'Could not import that page. ' + e.message);
+    } finally { button.disabled = false; }
+  });
+
   document.getElementById('documents').addEventListener('click', async ev => {
     const button = ev.target.closest('[data-study]');
     if (!button) return;
     const kind = button.dataset.study;
     const id = button.dataset.id;
+    if (kind === 'collection') {
+      showCollectionEditor(button); // keep the menu open so the name box stays visible
+      return;
+    }
     button.disabled = true;
     closeMenu();
     try {
@@ -910,7 +1086,10 @@
         return;
       }
       const data = await api('/api/rag/documents/' + encodeURIComponent(id) + '/' + kind, { method: 'POST' });
-      if (kind === 'flashcards') renderCards(data.cards); else renderQuiz(data.questions);
+      if (kind === 'flashcards') renderCards(data.cards);
+      else if (kind === 'quiz') renderQuiz(data.questions);
+      else if (kind === 'keypoints') renderPoints(data.points);
+      else if (kind === 'notes') appendMessage('assistant', data.notes);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -952,6 +1131,8 @@
         <div class="doc" title="${esc(d.file)}">
           <input type="checkbox" data-scope="${esc(d.id)}" aria-label="Limit questions to ${esc(d.file)}" ${scopeIds.has(d.id) ? 'checked' : ''}>
           <span class="doc-name">${esc(d.file)}</span>
+          ${d.collection ? `<span class="coll" title="Collection">${esc(d.collection)}</span>` : ''}
+          ${d.type === 'web' ? '<span class="coll" title="Imported web page">web</span>' : ''}
           <span class="badge ${d.indexedAt ? 'ready' : 'wait'}">${d.shared ? 'sample' : (d.indexedAt ? 'Ready' : 'Indexing')}</span>
           ${d.canDelete ? `<button class="del" data-reindex="${esc(d.id)}" title="Re-index" aria-label="Re-index">&#8635;</button>
           <button class="del" data-deldoc="${esc(d.id)}" title="Delete" aria-label="Delete">&times;</button>` : ''}
@@ -960,7 +1141,11 @@
           <button type="button" data-study="summary" data-id="${esc(d.id)}">Summary</button>
           <button type="button" data-study="flashcards" data-id="${esc(d.id)}">Flashcards</button>
           <button type="button" data-study="quiz" data-id="${esc(d.id)}">Quiz</button>
+          <button type="button" data-study="keypoints" data-id="${esc(d.id)}">Key points</button>
+          <button type="button" data-study="notes" data-id="${esc(d.id)}">Notes</button>
+          ${d.canDelete ? `<button type="button" data-study="collection" data-id="${esc(d.id)}" data-current="${esc(d.collection || '')}" title="Put in a collection">Collection</button>` : ''}
         </div>`).join('');
+      loadCollections();
       updateScopeHint();
     } catch (e) {
       el.innerHTML = '<div class="empty">Could not load documents. ' + esc(e.message) + '</div>';
@@ -968,8 +1153,11 @@
   }
 
   function updateScopeHint() {
+    const collection = document.getElementById('collectionPick').value;
+    const inCollection = collection ? ' in the collection "' + collection + '"' : '';
     document.getElementById('scopeHint').textContent = scopeIds.size
-      ? 'Questions are limited to ' + scopeIds.size + ' selected document' + (scopeIds.size > 1 ? 's' : '') + '.'
+      ? 'Questions are limited to ' + scopeIds.size + ' selected document' + (scopeIds.size > 1 ? 's' : '') + inCollection + '.'
+      : collection ? 'Questions are limited to the collection "' + collection + '".'
       : 'Tick documents to limit questions to them (none ticked = all).';
   }
 
