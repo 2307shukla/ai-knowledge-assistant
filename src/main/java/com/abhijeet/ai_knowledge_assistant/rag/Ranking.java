@@ -45,12 +45,25 @@ public final class Ranking {
     public static List<String> terms(String question) {
         Set<String> out = new LinkedHashSet<>();
         for (String raw : (question == null ? "" : question).toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}-]+")) {
-            String word = raw.replaceAll("^-+|-+$", "");
+            String word = trimDashes(raw);
             if (word.length() >= 3 && !COMMON.contains(word)) {
                 out.add(word);
             }
         }
         return new ArrayList<>(out);
+    }
+
+    /** Drops leading and trailing dashes in one pass (a regex here can backtrack on long dash runs). */
+    private static String trimDashes(String word) {
+        int start = 0;
+        int end = word.length();
+        while (start < end && word.charAt(start) == '-') {
+            start++;
+        }
+        while (end > start && word.charAt(end - 1) == '-') {
+            end--;
+        }
+        return word.substring(start, end);
     }
 
     /** Share of the question's words that appear in the text (0 to 1). */

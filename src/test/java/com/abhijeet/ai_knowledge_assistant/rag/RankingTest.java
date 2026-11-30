@@ -2,9 +2,12 @@ package com.abhijeet.ai_knowledge_assistant.rag;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** Re-ranking merged search candidates, and the confidence label shown with an answer. */
 class RankingTest {
@@ -30,6 +33,13 @@ class RankingTest {
 
         assertThat(Ranking.rerank("tomatoes sun", List.of(fromVectors, fromKeywords))).hasSize(1)
                 .first().extracting(Ranking.Candidate::vectorScore).isEqualTo(0.7);
+    }
+
+    @Test
+    void dashesAroundWordsAreTrimmedAndLongDashRunsStayFast() {
+        assertThat(Ranking.terms("--zx-4471-- valve")).containsExactly("zx-4471", "valve");
+        String hostile = "-".repeat(50_000) + "x";
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> Ranking.terms(hostile));
     }
 
     @Test
