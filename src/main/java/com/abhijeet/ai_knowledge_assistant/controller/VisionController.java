@@ -33,7 +33,11 @@ public class VisionController {
             
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Error analyzing image: " + e.getMessage());
+            // The provider's message can hold keys or internals: keep it out of the response.
+            org.slf4j.LoggerFactory.getLogger(VisionController.class).warn("Image analysis failed: {}",
+                    e.getClass().getSimpleName());
+            return ResponseEntity.status(com.abhijeet.ai_knowledge_assistant.exception.ErrorMessages.statusFor(e))
+                    .body(com.abhijeet.ai_knowledge_assistant.exception.ErrorMessages.forUser(e));
         }
     }
 }

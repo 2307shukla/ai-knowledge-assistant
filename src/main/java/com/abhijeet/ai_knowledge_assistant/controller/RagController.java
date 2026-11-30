@@ -3,6 +3,7 @@ package com.abhijeet.ai_knowledge_assistant.controller;
 import com.abhijeet.ai_knowledge_assistant.domain.DocumentChunk;
 import com.abhijeet.ai_knowledge_assistant.domain.KnowledgeDocument;
 import com.abhijeet.ai_knowledge_assistant.domain.User;
+import com.abhijeet.ai_knowledge_assistant.rag.DocumentExcerpt;
 import com.abhijeet.ai_knowledge_assistant.rag.RagPrompt;
 import com.abhijeet.ai_knowledge_assistant.rag.SourceHit;
 import com.abhijeet.ai_knowledge_assistant.repository.UserRepository;
@@ -49,7 +50,7 @@ import java.util.Set;
 public class RagController {
 
     private static final double GROUNDED_THRESHOLD = 0.45;
-    private static final int SUMMARY_INPUT_CHARS = 6000;
+    private static final int SUMMARY_INPUT_CHARS = 12_000;
 
     /** Summaries already made (newest 200), so reopening a document costs no model call. */
     private final Map<String, Map<String, Object>> summaries = java.util.Collections.synchronizedMap(
@@ -209,17 +210,11 @@ public class RagController {
         if (cached != null) {
             return ResponseEntity.ok(cached);
         }
-        StringBuilder text = new StringBuilder();
-        for (DocumentChunk chunk : found.get().getChunks()) {
-            if (text.length() >= SUMMARY_INPUT_CHARS) {
-                break;
-            }
-            text.append(chunk.getText()).append("\n\n");
-        }
-        if (text.isEmpty()) {
+        String input = DocumentExcerpt.of(
+                found.get().getChunks().stream().map(DocumentChunk::getText).toList(), SUMMARY_INPUT_CHARS);
+        if (input.isBlank()) {
             return ResponseEntity.ok(Map.of("summary", "", "questions", List.of()));
         }
-        String input = text.length() > SUMMARY_INPUT_CHARS ? text.substring(0, SUMMARY_INPUT_CHARS) : text.toString();
         Prompt prompt = new Prompt(List.of(
                 new SystemMessage("You summarise documents. Reply with the summary in at most three plain "
                         + "sentences, then exactly three lines, each starting with 'Q: ', holding a question "
