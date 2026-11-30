@@ -62,7 +62,17 @@
 
 ## Screenshots
 
-- Add screenshots or a demo GIF to `docs/`.
+- Answer with sources and a confidence level:
+
+  ![Chat answer with source chips and confidence](docs/screenshots/chat-with-sources.jpg)
+
+- Quiz made from a document:
+
+  ![Quiz](docs/screenshots/quiz.jpg)
+
+- Search without an AI call:
+
+  ![Search results with confidence](docs/screenshots/search.jpg)
 
 ## Limitations
 
