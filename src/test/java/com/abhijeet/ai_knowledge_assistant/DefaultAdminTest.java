@@ -43,7 +43,7 @@ class DefaultAdminTest {
         old.setRole("ADMIN");
         users.save(old);
 
-        new DemoDataSeeder(users, memories, encoder, "").run(null);
+        new DemoDataSeeder(users, memories, encoder, "", true).run(null);
 
         User after = users.findByUsername("admin").orElseThrow();
         assertThat(encoder.matches("admin123", after.getPassword())).isFalse();
