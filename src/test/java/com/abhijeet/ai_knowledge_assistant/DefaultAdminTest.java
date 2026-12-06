@@ -32,7 +32,7 @@ class DefaultAdminTest {
     @Test
     void noAdminExistsWithoutAnOperatorPassword() {
         removeAdmin();
-        new DemoDataSeeder(users, memories, encoder, "").run(null);
+        new DemoDataSeeder(users, memories, encoder, "", true).run(null);
         assertThat(users.findByUsername("admin")).isEmpty();
     }
 
@@ -53,7 +53,7 @@ class DefaultAdminTest {
     @Test
     void anOperatorSuppliedPasswordCreatesTheAdmin() {
         removeAdmin();
-        new DemoDataSeeder(users, memories, encoder, "a-long-test-password-1").run(null);
+        new DemoDataSeeder(users, memories, encoder, "a-long-test-password-1", true).run(null);
         User admin = users.findByUsername("admin").orElseThrow();
         assertThat(admin.getRole()).isEqualTo("ADMIN");
         assertThat(encoder.matches("a-long-test-password-1", admin.getPassword())).isTrue();
@@ -63,7 +63,7 @@ class DefaultAdminTest {
     @Test
     void aShortOperatorPasswordIsRefused() {
         removeAdmin();
-        new DemoDataSeeder(users, memories, encoder, "short").run(null);
+        new DemoDataSeeder(users, memories, encoder, "short", true).run(null);
         assertThat(users.findByUsername("admin")).isEmpty();
     }
 }
