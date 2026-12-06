@@ -37,6 +37,7 @@
 - `DATABASE_URL`: PostgreSQL + pgvector (keeps data across restarts)
 - `APP_ENCRYPTION_KEY`: encrypts saved user keys
 - `APP_ADMIN_PASSWORD`: creates the admin account
+- `DEMO_ACCOUNT_ENABLED`: controls whether a shared demo account is seeded (default `true`)
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: Google sign-in
 
 ## Main API
@@ -54,7 +55,7 @@
 ## Security notes
 
 - Each user sees only their own documents and chats.
-- Rate limit: 20 AI requests per minute per user or IP.
+- Rate limit: 20 AI requests per minute per user or IP per application instance. The current Bucket4j store is in memory; multi-instance deployments need a shared rate-limit store such as Redis.
 - AI output is sanitised before display (DOMPurify).
 - Web import rejects known private and internal addresses and validates redirect targets. DNS rebinding remains a residual risk; production deployments should enforce outbound network restrictions.
 - User API keys are encrypted (AES-GCM); no secrets in the repository.
