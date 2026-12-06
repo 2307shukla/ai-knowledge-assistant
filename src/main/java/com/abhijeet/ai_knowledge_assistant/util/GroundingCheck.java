@@ -22,26 +22,36 @@ public final class GroundingCheck {
     private GroundingCheck() {
     }
 
+    /**
+     * Returns the fraction of meaningful answer tokens found in the context.
+     *
+     * <p>An answer with no meaningful tokens is not evidence of grounding and therefore scores
+     * zero. The same applies when the context contains no meaningful tokens. This score is a
+     * lexical heuristic only; it must not be presented as a probability of factual correctness.
+     */
     public static double overlap(String answer, String context) {
         Set<String> answerTokens = tokens(answer);
         if (answerTokens.isEmpty()) {
-            return 1.0;
+            return 0.0;
         }
         Set<String> contextTokens = tokens(context);
+        if (contextTokens.isEmpty()) {
+            return 0.0;
+        }
         long hits = answerTokens.stream().filter(contextTokens::contains).count();
         return (double) hits / answerTokens.size();
     }
 
     public static boolean isGrounded(String answer, String context, double threshold) {
-        return overlap(answer, context) >= threshold;
+        return threshold > 0.0 && threshold <= 1.0 && overlap(answer, context) >= threshold;
     }
 
     private static Set<String> tokens(String text) {
         if (text == null || text.isBlank()) {
             return Set.of();
         }
-        return Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
-                .filter(token -> token.length() > 3)
+        return Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
+                .filter(token -> token.codePointCount(0, token.length()) > 3)
                 .filter(token -> !STOPWORDS.contains(token))
                 .collect(Collectors.toSet());
     }
