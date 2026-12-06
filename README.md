@@ -43,7 +43,8 @@
 
 - `POST /api/rag/upload`: upload a PDF
 - `POST /api/rag/import-url`: import a web page
-- `GET /api/rag/ask`: answer with citations and confidence
+- `POST /api/rag/ask`: answer with citations and confidence (JSON body: `question`, optional `documents`, `collection`, `type`)
+- `GET /api/rag/ask`: deprecated compatibility endpoint; avoid sending private questions in URL query strings
 - `GET /api/rag/search`: search passages (no AI call)
 - `POST /api/rag/documents/{id}/flashcards`, `/quiz`, `/keypoints`, `/notes`: study tools
 - `POST /api/rag/compare`, `/api/rag/report`: research tools
@@ -55,10 +56,17 @@
 - Each user sees only their own documents and chats.
 - Rate limit: 20 AI requests per minute per user or IP.
 - AI output is sanitised before display (DOMPurify).
-- Web import refuses private and internal addresses.
+- Web import rejects known private and internal addresses and validates redirect targets. DNS rebinding remains a residual risk; production deployments should enforce outbound network restrictions.
 - User API keys are encrypted (AES-GCM); no secrets in the repository.
-- CI: tests, lint, CodeQL, Trivy scan, licence check.
+- CI: Maven tests, PMD lint, Gitleaks secret scan, Trivy vulnerability scan, SBOM generation and licence gate. CodeQL is not currently part of this workflow.
 - Old embeddings with no owner (PostgreSQL): check with `SELECT COUNT(*) FROM vector_store WHERE metadata->>'owner' IS NULL;`, then remove with the same query as `DELETE`.
+
+## Architecture and engineering notes
+
+- [Architecture, RAG flow and trust boundaries](docs/architecture.md)
+- [Security policy](SECURITY.md) and [privacy notes](PRIVACY.md)
+
+The `/api/rag/ask` POST endpoint is the recommended interface. The legacy GET endpoint remains temporarily for older integrations and sends `Cache-Control: no-store`; remove it after all clients have migrated.
 
 ## Screenshots
 
@@ -77,7 +85,7 @@
 ## Limitations
 
 - Without `DATABASE_URL`, data is lost on restart.
-- The demo account is shared: don't upload anything private.
+- The demo account (`demo` / `demo123`) is shared: other visitors using it can access data saved in that account. Never upload private information. Set `DEMO_ACCOUNT_ENABLED=false` to stop creating the shared account on new deployments; remove any already-existing demo account separately.
 - Scanned (image-only) PDFs are not supported.
 - Re-ranking is a simple scoring rule, not a separate AI model.
 
