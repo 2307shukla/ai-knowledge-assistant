@@ -49,8 +49,18 @@ public class OAuthLoginSuccessHandler extends SimpleUrlAuthenticationSuccessHand
             OAuth2User principal = token.getPrincipal();
             String email = asText(principal.getAttributes().get("email"));
             String name = asText(principal.getAttributes().get("name"));
+            Object verifiedAttribute = principal.getAttributes().get("email_verified");
+            boolean emailVerified = Boolean.TRUE.equals(verifiedAttribute)
+                    || "true".equalsIgnoreCase(asText(verifiedAttribute));
 
-            if (email != null && !users.existsByUsername(email)) {
+            if (email == null || email.isBlank() || !emailVerified) {
+                log.warn("Rejected Google sign-in without a verified email claim");
+                response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                        "Google sign-in requires a verified email address.");
+                return;
+            }
+
+            if (!users.existsByUsername(email)) {
                 try {
                     User user = new User(
                             email,
