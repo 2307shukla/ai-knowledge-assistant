@@ -31,23 +31,30 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final MemoryRepository memories;
     private final PasswordEncoder encoder;
     private final String adminPassword;
+    private final boolean demoEnabled;
 
     /** The password that used to be published for the admin account; it must never work again. */
     private static final String RETIRED_ADMIN_PASSWORD = "admin123";
     private static final int MIN_ADMIN_CREDENTIAL_LENGTH = 12;
 
     public DemoDataSeeder(UserRepository users, MemoryRepository memories, PasswordEncoder encoder,
-                          @Value("${app.admin-password:}") String adminPassword) {
+                          @Value("${app.admin-password:}") String adminPassword,
+                          @Value("${app.demo.enabled:true}") boolean demoEnabled) {
         this.users = users;
         this.memories = memories;
         this.encoder = encoder;
         this.adminPassword = adminPassword == null ? "" : adminPassword;
+        this.demoEnabled = demoEnabled;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         ensureAdmin();
 
+        if (!demoEnabled) {
+            log.info("Demo account seeding is disabled");
+            return;
+        }
         if (users.existsByUsername("demo")) {
             return;
         }
