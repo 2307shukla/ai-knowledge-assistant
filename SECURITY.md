@@ -22,6 +22,8 @@ provider, the AI provider and denial-of-service by heavy traffic against the fre
 - Errors show a short message and a request id; details stay in the server log.
 - Logs contain ids and counts only: no document text, prompts, keys, e-mail addresses or usernames.
 - Dependencies are scanned in CI (Trivy), licences are checked, and secrets are scanned (gitleaks).
-- Cross-site state-changing requests are refused; the session cookie is `HttpOnly` and `SameSite=Lax`.
+- Cross-site state-changing requests are refused by the request filter; the session cookie is `HttpOnly` and `SameSite=Lax`. This is a custom browser-origin defence, not a substitute for reviewing CSRF behaviour when adding new browser clients.
+- Web import checks resolved addresses and redirect targets, but DNS rebinding remains a residual risk because the HTTP client may resolve a hostname again when connecting. Production operators should enforce outbound network restrictions that block private, loopback, link-local and cloud-metadata destinations.
+- The demo login is shared. Never store confidential information in that account; disable demo-account seeding for deployments that require private-only access.
 
 See the README, section "Security notes", for details.
