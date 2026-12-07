@@ -54,7 +54,7 @@ public class OAuthLoginSuccessHandler extends SimpleUrlAuthenticationSuccessHand
                     || "true".equalsIgnoreCase(asText(verifiedAttribute));
 
             if (email == null || email.isBlank() || !emailVerified) {
-                log.warn("Rejected Google sign-in without a verified email claim");
+                log.warn("Rejected Google sign-in: the account address is not verified");
                 response.sendError(HttpServletResponse.SC_FORBIDDEN,
                         "Google sign-in requires a verified email address.");
                 return;
