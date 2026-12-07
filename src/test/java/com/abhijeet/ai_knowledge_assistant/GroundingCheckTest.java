@@ -26,8 +26,26 @@ class GroundingCheckTest {
     }
 
     @Test
-    void emptyAnswerIsNotPenalised() {
-        assertEquals(1.0, GroundingCheck.overlap("", "anything at all"));
+    void emptyAnswerIsNotGrounded() {
+        assertEquals(0.0, GroundingCheck.overlap("", "anything meaningful here"));
+        assertFalse(GroundingCheck.isGrounded("", "anything meaningful here", 0.45));
+    }
+
+    @Test
+    void emptyContextDoesNotGroundAnAnswer() {
+        assertEquals(0.0, GroundingCheck.overlap("meaningful answer tokens", ""));
+        assertFalse(GroundingCheck.isGrounded("meaningful answer tokens", "", 0.45));
+    }
+
+    @Test
+    void unicodeLettersAreTokenized() {
+        assertEquals(1.0, GroundingCheck.overlap("seguridad naïve", "La seguridad naïve"));
+    }
+
+    @Test
+    void invalidThresholdNeverReportsGrounding() {
+        assertFalse(GroundingCheck.isGrounded("meaningful answer", "meaningful answer", 0.0));
+        assertFalse(GroundingCheck.isGrounded("meaningful answer", "meaningful answer", 1.1));
     }
 
     @Test

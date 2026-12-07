@@ -119,7 +119,7 @@ public class DocumentService {
                 extracted.pageCount());
         chunks.forEach(c -> document.addChunk(new DocumentChunk(c.position(), c.page(), c.text())));
         embed(document);
-        KnowledgeDocument saved = aggregates.insert(document);
+        KnowledgeDocument saved = persistIndexed(document);
         log.info("Document indexed: id={} pages={} chunks={}", saved.getId(), saved.getPages(), saved.getChunkCount());
         return saved;
     }
@@ -146,7 +146,7 @@ public class DocumentService {
         KnowledgeDocument document = new KnowledgeDocument(owner, cleanName(title), "web", sizeBytes, null);
         chunks.forEach(c -> document.addChunk(new DocumentChunk(c.position(), c.page(), c.text())));
         embed(document);
-        KnowledgeDocument saved = aggregates.insert(document);
+        KnowledgeDocument saved = persistIndexed(document);
         log.info("Web page indexed: id={} chunks={}", saved.getId(), saved.getChunkCount());
         return saved;
     }
@@ -371,6 +371,28 @@ public class DocumentService {
     private static void requireOwner(String owner) {
         if (owner == null || owner.isBlank()) {
             throw new IllegalArgumentException("An owner is required");
+        }
+    }
+
+    /**
+     * Persists the document only after embedding. If the relational insert fails, remove the
+     * vectors created for this not-yet-persisted document so the vector store cannot retain
+     * passages that have no corresponding document record.
+     */
+    private KnowledgeDocument persistIndexed(KnowledgeDocument document) {
+        try {
+            return aggregates.insert(document);
+        } catch (RuntimeException persistenceFailure) {
+            List<String> vectorIds = document.getChunks().stream()
+                    .map(DocumentChunk::getVectorId).filter(Objects::nonNull).toList();
+            try {
+                rag.removeVectors(vectorIds);
+            } catch (RuntimeException cleanupFailure) {
+                log.error("Could not clean up vectors after document persistence failed: id={}",
+                        document.getId());
+                persistenceFailure.addSuppressed(cleanupFailure);
+            }
+            throw persistenceFailure;
         }
     }
 

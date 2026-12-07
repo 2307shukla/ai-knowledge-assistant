@@ -152,26 +152,48 @@ public class RagController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    @Operation(summary = "Ask a question about your documents; the answer cites its sources with page numbers")
+    public record AskRequest(String question, List<String> documents, String collection, String type) {
+    }
+
+    @Operation(summary = "Ask a question about your documents using a JSON request body; answers cite sources")
+    @PostMapping("/ask")
+    public ResponseEntity<Map<String, Object>> askPost(@RequestBody AskRequest request, Authentication auth) {
+        if (request == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question is required.");
+        }
+        return askQuestion(request.question(), request.documents(), request.collection(), request.type(), auth);
+    }
+
+    /**
+     * @deprecated Use POST /api/rag/ask so questions are not placed in URL query strings,
+     * browser history or common access logs. Kept temporarily for compatibility with older clients.
+     */
+    @Deprecated
+    @Operation(summary = "Legacy question endpoint; use POST /api/rag/ask with a JSON body")
     @GetMapping("/ask")
-    public ResponseEntity<Map<String, Object>> ask(@RequestParam String question,
-                                                   @RequestParam(required = false) List<String> documents,
-                                                   @RequestParam(required = false) String collection,
-                                                   @RequestParam(required = false) String type,
-                                                   Authentication auth) {
+    public ResponseEntity<Map<String, Object>> askLegacy(@RequestParam String question,
+                                                         @RequestParam(required = false) List<String> documents,
+                                                         @RequestParam(required = false) String collection,
+                                                         @RequestParam(required = false) String type,
+                                                         Authentication auth) {
+        return askQuestion(question, documents, collection, type, auth);
+    }
+
+    private ResponseEntity<Map<String, Object>> askQuestion(String question, List<String> documentIds,
+                                                            String collection, String type, Authentication auth) {
         String clean = InputSanitizer.clean(question, 500);
         if (clean.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question is empty.");
         }
 
-        Set<String> scope = this.documents.resolveScope(auth.getName(), documents, collection, type);
+        Set<String> scope = this.documents.resolveScope(auth.getName(), documentIds, collection, type);
         List<SourceHit> hits = rag.search(clean, auth.getName(), RagService.TOP_K, scope);
         if (hits.isEmpty()) {
             Map<String, Object> none = new LinkedHashMap<>();
             none.put("found", false);
             none.put("message", ChatService.NOT_FOUND_REPLY);
             none.put("sources", List.of());
-            return ResponseEntity.ok(none);
+            return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(none);
         }
 
         Prompt prompt = new Prompt(List.of(
@@ -198,7 +220,7 @@ public class RagController {
             body.put("warning", "The answer does not closely match the retrieved document text. "
                     + "Treat it as unverified.");
         }
-        return ResponseEntity.ok(body);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(body);
     }
 
     @Operation(summary = "Semantic search: the passages that best match a query, with no model call")

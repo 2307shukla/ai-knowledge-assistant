@@ -11,6 +11,12 @@ This is what the AI Knowledge Assistant stores, where, and for how long.
 | Your own AI key (optional) | Database, encrypted | Used only to answer your requests; never shown again | You remove it |
 | Logs | Hosting provider's log stream | Operator | Provider's retention; ids and counts only, no document text, prompts, keys, e-mail addresses or usernames |
 
+## Shared demo account
+
+The public demo credentials are shared by all visitors while demo-account seeding is enabled. Data saved while signed in as `demo` is not private to an individual visitor: another visitor using the same credentials may see or change that demo account's documents, chats and memories. Do not upload confidential, personal or otherwise sensitive material to the demo account.
+
+Set `DEMO_ACCOUNT_ENABLED=false` to stop the application from creating the demo account on future startups. This setting does not delete an account that already exists in a persistent database; an operator must review and remove that account separately if required.
+
 ## What leaves the service
 
 Your questions and the document passages needed to answer them are sent to the AI provider (Google

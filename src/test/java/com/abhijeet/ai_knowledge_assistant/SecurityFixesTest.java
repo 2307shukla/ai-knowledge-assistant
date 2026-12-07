@@ -95,4 +95,15 @@ class SecurityFixesTest {
                 .content("{\"apiKey\":\"test-key-000000000000000000\"}")).andExpect(status().isForbidden());
         mvc.perform(delete("/api/keys").with(demo)).andExpect(status().isForbidden());
     }
+
+    @Test
+    void postAskAcceptsJsonAndDisablesCaching() throws Exception {
+        mvc.perform(post("/api/rag/ask").with(newUser())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"a unique query with no matching source\"}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")));
+    }
+
 }
